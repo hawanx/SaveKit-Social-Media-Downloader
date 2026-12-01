@@ -1,0 +1,206 @@
+/* ---------- injected download button (sits next to Share) ---------- */
+.it-dl-btn {
+  all: unset;
+  box-sizing: content-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 8px;
+  cursor: pointer;
+  border-radius: 50%;
+  transition: opacity 0.15s ease;
+}
+.it-dl-btn:hover { opacity: 0.55; }
+.it-dl-btn:focus-visible { outline: 2px solid #0095f6; outline-offset: 1px; }
+.it-dl-btn svg { display: block; }
+.it-dl-btn.it-busy { cursor: progress; }
+.it-dl-btn.it-busy svg { animation: it-bob 0.7s ease-in-out infinite; }
+
+/* Facebook fallback: button on the video/photo itself when the action bar isn't found */
+.it-dl-btn.it-overlay {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 100;
+  padding: 7px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  opacity: 0.8;
+}
+.it-dl-btn.it-overlay:hover { opacity: 1; background: rgba(0, 0, 0, 0.75); }
+
+@keyframes it-bob {
+  0%, 100% { transform: translateY(-2px); opacity: 1; }
+  50% { transform: translateY(2px); opacity: 0.5; }
+}
+
+/* ---------- carousel picker ---------- */
+.it-menu {
+  --it-bg: #ffffff;
+  --it-fg: #000000;
+  --it-muted: #737373;
+  --it-tile: #efefef;
+  --it-border: rgba(0, 0, 0, 0.08);
+  position: fixed;
+  z-index: 2147483000;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  max-height: 70vh;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--it-border);
+  background: var(--it-bg);
+  color: var(--it-fg);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+  font: 14px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  animation: it-pop 0.12s ease-out;
+}
+.it-menu.it-dark {
+  --it-bg: #262626;
+  --it-fg: #f5f5f5;
+  --it-muted: #a8a8a8;
+  --it-tile: #363636;
+  --it-border: rgba(255, 255, 255, 0.1);
+}
+@keyframes it-pop {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.it-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+.it-title { color: var(--it-muted); font-size: 13px; white-space: nowrap; }
+
+.it-all {
+  all: unset;
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: #0095f6;
+  color: #fff;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.it-all:hover { background: #1877f2; }
+.it-all:disabled { opacity: 0.6; cursor: progress; }
+
+.it-grid { display: grid; gap: 6px; }
+
+.it-item {
+  all: unset;
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--it-tile);
+  cursor: pointer;
+}
+.it-grid.it-tall .it-item { width: 64px; height: 112px; } /* stories are 9:16 */
+.it-item:focus-visible { outline: 2px solid #0095f6; outline-offset: 1px; }
+.it-item.it-current::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 2px solid #0095f6;
+  border-radius: 8px;
+  pointer-events: none;
+}
+.it-item img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.it-item:hover img { transform: scale(1.06); opacity: 0.85; }
+
+.it-num,
+.it-badge {
+  position: absolute;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 11px;
+  line-height: 15px;
+  pointer-events: none;
+}
+.it-num { left: 4px; bottom: 4px; z-index: 2; }
+.it-badge { right: 4px; top: 4px; font-size: 9px; z-index: 2; }
+
+.it-item.it-busy img { opacity: 0.4; }
+.it-item.it-done::after {
+  content: "✓";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 149, 246, 0.55);
+  color: #fff;
+  font-size: 26px;
+  font-weight: 700;
+}
+
+/* ---------- Facebook debug report (shown when the clipboard is blocked) ---------- */
+.it-debug {
+  position: fixed;
+  inset: 10vh 50% auto auto;
+  transform: translateX(50%);
+  z-index: 2147483002;
+  box-sizing: border-box;
+  width: min(640px, calc(100vw - 32px));
+  padding: 12px;
+  border-radius: 12px;
+  background: #262626;
+  color: #f5f5f5;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+  font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+.it-debug .it-title { display: block; margin-bottom: 8px; color: #a8a8a8; white-space: normal; }
+.it-debug textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: 50vh;
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: #121212;
+  color: #e0e0e0;
+  font: 12px/1.4 ui-monospace, Consolas, monospace;
+  resize: vertical;
+}
+
+/* ---------- toast ---------- */
+.it-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 2147483001;
+  max-width: calc(100vw - 32px);
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #262626;
+  color: #f5f5f5;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  font: 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  opacity: 0;
+  transform: translate(-50%, 12px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+.it-toast.it-show { opacity: 1; transform: translate(-50%, 0); }
+.it-toast.it-error { background: #ed4956; color: #fff; }

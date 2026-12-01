@@ -1,0 +1,13 @@
+# Written per computer by native-host/install.js (paths to node, yt-dlp, ffmpeg and this folder)
+native-host/config.json
+native-host/savekit-host.bat
+native-host/com.savekit.ytdlp.json
+
+# Facebook Alt+click debug reports (contain names and posts from your feed)
+debug_report.txt
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,147 @@
+{
+  "manifest_version": 3,
+  "name": "SaveKit – Social Media Downloader",
+  "short_name": "SaveKit",
+  "version": "1.5.0",
+  "description": "One-click downloads from Instagram, Facebook, X (Twitter) and Reddit, and a YouTube trimmer that downloads the whole video or any part of it.",
+  "permissions": [
+    "downloads",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "https://cdn.syndication.twimg.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "minimum_chrome_version": "111",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.instagram.com/*"
+      ],
+      "js": [
+        "src/page-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.instagram.com/*"
+      ],
+      "js": [
+        "src/common.js",
+        "src/content.js"
+      ],
+      "css": [
+        "src/content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.facebook.com/*",
+        "https://web.facebook.com/*"
+      ],
+      "js": [
+        "src/fb-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.facebook.com/*",
+        "https://web.facebook.com/*"
+      ],
+      "js": [
+        "src/common.js",
+        "src/fb-content.js"
+      ],
+      "css": [
+        "src/content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*"
+      ],
+      "js": [
+        "src/x-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*"
+      ],
+      "js": [
+        "src/common.js",
+        "src/x-content.js"
+      ],
+      "css": [
+        "src/content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.reddit.com/*"
+      ],
+      "js": [
+        "src/common.js",
+        "src/reddit-mux.js",
+        "src/reddit-content.js"
+      ],
+      "css": [
+        "src/content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "src/yt-hook.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "src/common.js",
+        "src/yt-content.js"
+      ],
+      "css": [
+        "src/content.css",
+        "src/yt.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "SaveKit: download what's open in this tab",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAlNCaHgO4RjpE1udwR+IWE0HGV5N4x3uZ7DgW785UXFKJ+K4SjM2UOGQrrfM8LzefgNGMDXhjPxF1JmkqiZNC/0OB2SeD8YJ1H3dA7U7UwC9XcfevlWks31z1z4+rh+EBsNNfGKsRCJuIY+DShxgVKaHxeYq+SqoObx1TK8jL8USewIZc+KrlNbFh+Ao17ghkzOuQ+zDWFt/yAwfGrq/AlWpOmMszQ5MtfZ1+tGioI5+/EsfAEnS85+zdMcFoVdl32949xYylPzkTFM8hiEf+4lJAn1n32NOh6BJEI7ILwnXX7YTocXrm4ChMq4X0a2lxrgfQ8MHf0FRC7TVkfn6R2QIDAQAB"
+}
