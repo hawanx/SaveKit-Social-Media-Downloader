@@ -6,11 +6,17 @@ For saving things for your own use. Respect the creators' rights and each site's
 
 ## Install
 
-1. Open `chrome://extensions`
-2. Turn on **Developer mode** (top right)
-3. Click **Load unpacked** and select this folder (the one with `manifest.json`)
-4. Refresh any open Instagram, Facebook, X, Reddit and YouTube tabs
-5. For YouTube downloads: the one-time helper setup under [YouTube](#youtube)
+SaveKit isn't on the Chrome Web Store. You install it from this page:
+
+1. Open the [latest release](https://github.com/hawanx/SaveKit-Social-Media-Downloader/releases/latest) and download **Source code (zip)**
+2. Extract it to a folder you'll keep. Chrome runs the extension from that folder, so don't delete or move it later
+3. Open `chrome://extensions` (Edge: `edge://extensions`, Brave: `brave://extensions`)
+4. Turn on **Developer mode** (top right)
+5. Click **Load unpacked** and select the extracted folder (the one with `manifest.json`)
+6. Refresh any open Instagram, Facebook, X, Reddit and YouTube tabs
+7. For YouTube downloads: the one-time helper setup under [YouTube](#youtube)
+
+**Updating:** download the new release and copy its files over the old folder (same place), then click **↻** on SaveKit in `chrome://extensions`. Keeping the same folder means the YouTube helper keeps working without running `install.bat` again.
 
 The manifest has a fixed `key`, so the extension id is always `phenacomlajbojngchoaieieefdjinpp`; the helper only accepts that id. If you loaded SaveKit before the key was added, **Remove** it and **Load unpacked** again so it gets that id.
 
