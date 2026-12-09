@@ -31,7 +31,7 @@
     return (levels || []).map((q) => ({ q, label: LABELS[q] || q }));
   }
 
-  // Query (JSON string): { id, setQuality?: "hd1080" }
+  // Query (JSON string): { id, player?: "shorts-player", setQuality?: "hd1080" }
   // Answer: { id, ok, qualities: [{ q, label }], current, title, author, videoId }
   document.addEventListener('savekit-yt:query', (e) => {
     let q;
@@ -42,7 +42,7 @@
     }
     const out = { id: q.id, ok: false };
     try {
-      const p = document.getElementById('movie_player');
+      const p = document.getElementById(q.player === 'shorts-player' ? 'shorts-player' : 'movie_player');
       if (p && typeof p.getPlayerState === 'function') {
         out.ok = true;
         if (q.setQuality) {

@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "SaveKit – Social Media Downloader",
   "short_name": "SaveKit",
-  "version": "1.5.0",
-  "description": "One-click downloads from Instagram, Facebook, X (Twitter) and Reddit, and a YouTube trimmer that downloads the whole video or any part of it.",
+  "version": "1.6.0",
+  "description": "One-click downloads from Instagram, Facebook, X (Twitter) and Reddit, and a YouTube trimmer: the whole video, or any part of up to 10 minutes.",
   "permissions": [
     "downloads",
     "nativeMessaging"
@@ -124,6 +124,20 @@
       "css": [
         "src/content.css",
         "src/yt.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.clipscutter.com/cutter/*",
+        "https://clipscutter.com/cutter/*"
+      ],
+      "js": [
+        "src/common.js",
+        "src/cc-content.js"
+      ],
+      "css": [
+        "src/content.css"
       ],
       "run_at": "document_idle"
     }

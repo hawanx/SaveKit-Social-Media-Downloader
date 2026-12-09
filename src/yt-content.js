@@ -1,14 +1,15 @@
 // SaveKit for YouTube (content script, isolated world).
 //
-// YouTube blocks plain downloads of its streams (signed links, proof-of-origin tokens),
-// so the downloading is done by yt-dlp (https://github.com/yt-dlp/yt-dlp) on your computer:
-//  - A "Download" pill goes next to Share under the video.
-//  - It opens the trimmer: drag the two handles (or type times / use "Now"), pick
-//    video or audio and the quality, optionally an exact (re-encoded) cut.
-//  - "Download" sends the pick to the SaveKit helper (native-host/, a Chrome native-messaging
-//    host) through background.js; the helper runs yt-dlp/ffmpeg and reports progress.
-//    Files go straight into Downloads.
-//  - Helper not installed yet: the same pick as a yt-dlp command to paste in PowerShell.
+// A "Download" pill goes next to Share under the video (on Shorts: a round button after Share in
+// the column beside the Short). It opens the trimmer: drag the two
+// handles (or type times / use "Now") and pick video or audio and the quality.
+//  - Whole video: the SaveKit helper (native-host/, a Chrome native-messaging host, reached
+//    through background.js) downloads it straight into Downloads and reports progress.
+//  - A part (up to 10 minutes): clipscutter.com cuts it. Download asks background.js to open its
+//    cutter page for this video; cc-content.js there fills in the times, starts the clip and
+//    downloads it.
+//    Without the helper, a whole video of up to 10 minutes goes the same way.
+//  - A part longer than 10 minutes: a note says it can't be done (clipscutter's free limit).
 (() => {
   'use strict';
   const T = globalThis.SaveKit;
@@ -16,14 +17,19 @@
   const { el, toast, downloadIcon } = T;
 
   const BTN = 'sk-yt-btn';
-  const INSTALL = 'winget install yt-dlp.yt-dlp; winget install Gyan.FFmpeg';
+  const TRIM_LIMIT = 600; // seconds: clipscutter's free plan cuts parts of up to 10 minutes
 
   // ---------------------------------------------------------------- helpers
 
-  const player = () => document.getElementById('movie_player');
-  const mainVideo = () => document.querySelector('#movie_player video.html5-main-video') || document.querySelector('#movie_player video');
+  // Shorts play in their own player (#shorts-player); the page also keeps a hidden, empty
+  // #movie_player around, so every lookup depends on which kind of page this is.
+  const onShorts = () => location.pathname.startsWith('/shorts/');
   const onWatchPage = () => location.pathname === '/watch';
-  const videoId = () => new URLSearchParams(location.search).get('v');
+  const onVideoPage = () => onWatchPage() || onShorts();
+  const playerId = () => (onShorts() ? 'shorts-player' : 'movie_player');
+  const player = () => document.getElementById(playerId());
+  const mainVideo = () => player()?.querySelector('video.html5-main-video') || player()?.querySelector('video') || null;
+  const videoId = () => (onShorts() ? location.pathname.split('/')[2] || null : new URLSearchParams(location.search).get('v'));
 
   // 75 → "1:15", 3725.5 → "1:02:05.5"
   function fmt(t) {
@@ -43,42 +49,6 @@
     return parts.reduce((acc, p) => acc * 60 + Number(p), 0);
   }
 
-  // For file names: 75 → "1m15s"
-  const stamp = (t) => {
-    const s = Math.round(t);
-    const h = Math.floor(s / 3600);
-    const m = Math.floor((s % 3600) / 60);
-    return `${h ? `${h}h` : ''}${m}m${String(s % 60).padStart(2, '0')}s`;
-  };
-
-  const quote = (s) => `"${s}"`;
-
-  /**
-   * The yt-dlp command for a pick. Double quotes only (no $, no backticks), so the same line
-   * works in PowerShell, cmd and bash.
-   *   kind: 'video' | 'm4a' | 'mp3'   height: max height (e.g. 1080) or 0 for best   exact: re-encode at the cut points
-   */
-  function buildCommand({ id, start, end, duration, kind = 'video', height = 0, exact = false }) {
-    const whole = start <= 0.05 && Math.abs(end - duration) <= 0.25;
-    // --js-runtimes node: current yt-dlp needs a JS runtime for YouTube (Node is the common one).
-    const args = ['yt-dlp', '--js-runtimes', 'node'];
-    if (kind === 'video') {
-      // Highest resolution up to `height`; H.264 + AAC preferred so the MP4 plays everywhere.
-      args.push('-S', quote(`${height ? `res:${height},` : ''}vcodec:h264,acodec:aac`), '--merge-output-format', 'mp4');
-    } else if (kind === 'm4a') {
-      args.push('-f', quote('ba[ext=m4a]/ba'));
-    } else {
-      args.push('-f', quote('ba'), '-x', '--audio-format', 'mp3', '--audio-quality', '0');
-    }
-    if (!whole) {
-      args.push('--download-sections', quote(`*${fmt(start)}-${fmt(end)}`));
-      if (exact) args.push('--force-keyframes-at-cuts');
-    }
-    args.push('-P', quote('~/Downloads'), '-o', quote(`%(title)s${whole ? '' : ` [${stamp(start)}-${stamp(end)}]`}.%(ext)s`));
-    args.push(quote(`https://www.youtube.com/watch?v=${id}`));
-    return args.join(' ');
-  }
-
   // hd1080 → 1080 (the player API's quality names)
   const HEIGHTS = { hd4320: 4320, hd2880: 2880, hd2160: 2160, hd1440: 1440, hd1080: 1080, hd720: 720, large: 480, medium: 360, small: 240, tiny: 144 };
 
@@ -94,7 +64,7 @@
     };
     document.addEventListener('savekit-yt:answer', onAnswer);
     try {
-      document.dispatchEvent(new CustomEvent('savekit-yt:query', { detail: JSON.stringify({ id, ...query }) }));
+      document.dispatchEvent(new CustomEvent('savekit-yt:query', { detail: JSON.stringify({ id, player: playerId(), ...query }) }));
     } finally {
       document.removeEventListener('savekit-yt:answer', onAnswer);
     }
@@ -110,20 +80,9 @@
   function videoTitle() {
     return (
       askPage()?.title ||
-      document.querySelector('ytd-watch-metadata h1')?.textContent.trim() ||
+      (onWatchPage() && document.querySelector('ytd-watch-metadata h1')?.textContent.trim()) ||
       document.title.replace(/\s*-\s*YouTube\s*$/, '')
     );
-  }
-
-  async function copy(text, okMessage) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast(okMessage);
-      return true;
-    } catch {
-      toast("Couldn't copy automatically. Select the text and press Ctrl+C.", true);
-      return false;
-    }
   }
 
   function seekTo(video, t) {
@@ -225,12 +184,10 @@
       quality.append(o);
     }
     quality.value = heights.includes(1080) ? '1080' : '0';
-    const exactWrap = el('label', 'sk-yt-check');
-    const exact = el('input');
-    exact.type = 'checkbox';
-    exactWrap.title = 'Re-encodes around the cut points so the clip starts on the exact frame. Slower.';
-    exactWrap.append(exact, el('span', null, 'Exact cut'));
-    opts.append(kind, quality, exactWrap);
+    opts.append(kind, quality);
+
+    // what Download does with this pick, or why it can't
+    const note = el('div', 'sk-yt-note');
 
     // actions
     const actions = el('div', 'sk-yt-actions');
@@ -252,41 +209,43 @@
     statusRow.append(statusText, reveal);
     status.append(barWrap, statusRow);
 
-    // footer: copy the command instead, helper version
-    const foot = el('div', 'sk-yt-foot');
-    const copyBtn = el('button', 'sk-yt-textbtn', 'Copy command instead');
-    copyBtn.type = 'button';
-    const helperInfo = el('span', null, 'Checking the SaveKit helper…');
-    foot.append(copyBtn, helperInfo);
-
-    // shown when the helper isn't installed: setup steps + the command to paste meanwhile
-    const setup = el('div', 'sk-yt-note');
-    const cmd = el('textarea', 'sk-yt-cmd');
-    cmd.readOnly = true;
-    cmd.spellcheck = false;
-    cmd.rows = 3;
-    const install = el('button', 'sk-yt-code', INSTALL);
-    install.type = 'button';
-    install.title = 'Copy';
-    setup.append(
-      el('b', null, 'One-time setup for one-click downloads: '),
-      el('span', null, 'open the SaveKit folder → native-host → double-click install.bat, then reload SaveKit in chrome://extensions. Needs yt-dlp + ffmpeg: '),
-      install,
-      el('div', 'sk-yt-gap', 'Until then: copy this command and paste it in PowerShell (saves to Downloads).'),
-      cmd
-    );
-
-    root.append(head, sub, track, times, infoRow, opts, actions, status, foot, setup);
+    root.append(head, sub, track, times, infoRow, opts, note, actions, status);
     status.hidden = true;
     reveal.hidden = true;
-    setup.hidden = true;
     document.body.append(root);
+
+    // ---- the SaveKit helper (native-host/) via the background worker: whole videos
+    let helper = 'checking'; // 'checking' | 'ready' | 'missing' | 'stale' (extension reloaded: refresh the page)
+    let running = false;
+    let savedFile = null;
+    let port = null;
+    try {
+      port = chrome.runtime.connect({ name: 'savekit-yt' });
+    } catch {
+      helper = 'stale'; // this tab's content script is orphaned
+    }
+
+    // How Download handles the current pick: { via: 'helper' | 'clipscutter' | null, text | error }
+    function plan() {
+      const isWhole = start <= 0.05 && Math.abs(end - duration) <= 0.25;
+      const length = end - start;
+      if (isWhole && helper === 'ready') return { via: 'helper', text: 'Downloads the whole video in the background, straight into your Downloads folder.' };
+      if (isWhole && helper === 'checking') return { via: null, text: 'Checking the SaveKit helper…' };
+      if (length > TRIM_LIMIT) {
+        if (!isWhole) return { via: null, error: `Can't trim more than 10 minutes. This part is ${fmt(length)}, so make it shorter.` };
+        return {
+          via: null,
+          error:
+            helper === 'stale'
+              ? 'SaveKit was updated. Refresh the page to download the whole video.'
+              : "Whole videos longer than 10 minutes download through the SaveKit helper, which isn't set up on this computer (see SaveKit's README).",
+        };
+      }
+      return { via: 'clipscutter', text: 'Opens clipscutter.com in a new tab, fills in the times there and downloads the clip when it is ready.' };
+    }
 
     // ---- state → UI
     const pct = (t) => `${(t / duration) * 100}%`;
-    function command() {
-      return buildCommand({ id, start, end, duration, kind: kind.value, height: Number(quality.value), exact: exact.checked });
-    }
     function render() {
       hs.style.left = pct(start);
       he.style.left = pct(end);
@@ -296,13 +255,14 @@
       if (document.activeElement !== fe.input) fe.input.value = fmt(end);
       const isWhole = start <= 0.05 && Math.abs(end - duration) <= 0.25;
       info.textContent = `${isWhole ? 'Whole video' : 'Part'} · ${fmt(end - start)}`;
-      quality.disabled = kind.value !== 'video';
-      exactWrap.classList.toggle('sk-yt-off', isWhole);
-      cmd.value = command();
-      cmd.style.height = 'auto'; // grow to fit the whole command
-      cmd.style.height = `${cmd.scrollHeight}px`;
+      quality.disabled = running || kind.value !== 'video';
+      const p = plan();
+      note.textContent = p.error || p.text;
+      note.classList.toggle('sk-yt-error', !!p.error);
+      note.hidden = !note.textContent;
+      if (!running) go.disabled = !p.via;
     }
-    const MIN = 0.5;
+    const MIN = 1; // clipscutter won't cut less than a second
     const setStart = (t) => ((start = Math.min(Math.max(0, t), end - MIN)), render());
     const setEnd = (t) => ((end = Math.max(Math.min(duration, t), start + MIN)), render());
 
@@ -352,7 +312,7 @@
       end = duration;
       render();
     });
-    for (const n of [kind, quality, exact]) n.addEventListener('change', render);
+    for (const n of [kind, quality]) n.addEventListener('change', render);
 
     // ---- preview: play the part once
     let previewStop = null;
@@ -373,22 +333,14 @@
       };
     });
 
-    // ---- the SaveKit helper (native-host/, runs yt-dlp) via the background worker
-    let helper = 'checking'; // 'checking' | 'ready' | 'missing'
-    let running = false;
-    let savedFile = null;
-    let port = null;
-    try {
-      port = chrome.runtime.connect({ name: 'savekit-yt' });
-    } catch {
-      helper = 'missing'; // extension reloaded: this tab's content script is orphaned
-    }
-
+    // ---- running a whole-video download through the helper
     function setRunning(on) {
       running = on;
-      for (const n of [fs.input, fe.input, fs.now, fe.now, kind, quality, exact, whole]) n.disabled = on;
+      for (const n of [fs.input, fe.input, fs.now, fe.now, kind, whole]) n.disabled = on;
       root.classList.toggle('sk-yt-busy', on);
-      go.textContent = on ? 'Cancel' : helper === 'missing' ? 'Copy command' : 'Download';
+      go.textContent = on ? 'Cancel' : 'Download';
+      go.disabled = false;
+      render();
     }
     function showStatus(text, { percent = null, error = false, file = null } = {}) {
       status.hidden = false;
@@ -399,25 +351,22 @@
       savedFile = file;
       reveal.hidden = !file;
     }
-    function helperIs(state, detail) {
+    function helperIs(state) {
       helper = state;
-      setup.hidden = state !== 'missing';
-      copyBtn.hidden = state === 'missing';
-      helperInfo.textContent = detail;
-      if (!running) go.textContent = state === 'missing' ? 'Copy command' : 'Download';
-      go.disabled = state === 'checking';
-      render(); // size the command box once it's visible
+      render();
       place();
     }
 
+    // This panel only shows a download of this video that's already running in the background
+    // (or just finished); the tab-wide listener below toasts when it ends.
     port?.onMessage.addListener((m) => {
       if (m.type === 'helper') {
-        if (!m.ok) return helperIs('missing', '');
-        if (!m.ytdlp) return helperIs('missing', ''), showStatus('The helper is installed but yt-dlp was not found. Run install.bat again.', { error: true });
-        helperIs('ready', `yt-dlp ${m.ytdlp}${m.ffmpeg ? '' : ' · ffmpeg missing'}`);
+        helperIs(m.ok && m.ytdlp ? 'ready' : 'missing');
         if (m.busy) {
           setRunning(true);
-          showStatus('A download is running…', { percent: 0 });
+          showStatus(`${m.phase || 'Downloading'} ${Math.floor(m.percent || 0)}%`, { percent: m.percent || 0 });
+        } else if (m.saved) {
+          showStatus(`Saved ✓ ${String(m.saved).split(/[\\/]/).pop()}`, { percent: 100, file: m.saved });
         }
       } else if (m.type === 'progress') {
         if (!running) setRunning(true);
@@ -425,53 +374,67 @@
         showStatus(`${m.phase} ${Math.floor(m.percent)}%${bits.length ? ` · ${bits.join(' · ')}` : ''}`, { percent: m.percent });
       } else if (m.type === 'done') {
         setRunning(false);
-        const name = String(m.file || '').split(/[\\/]/).pop();
-        showStatus(`Saved ✓ ${name}`, { percent: 100, file: m.file });
-        toast('Saved to Downloads.');
+        showStatus(`Saved ✓ ${String(m.file || '').split(/[\\/]/).pop()}`, { percent: 100, file: m.file });
       } else if (m.type === 'error') {
         setRunning(false);
         const cancelled = m.message === 'Cancelled';
         showStatus(cancelled ? 'Cancelled.' : m.message, { error: !cancelled });
-        if (!cancelled) toast(m.message, true);
       }
     });
     port?.onDisconnect.addListener(() => {
       port = null;
-      if (running) showStatus('Lost the connection to SaveKit. Refresh the page.', { error: true });
     });
-    if (port) port.postMessage({ cmd: 'ping' });
-    else helperIs('missing', '');
+    port?.postMessage({ cmd: 'ping', id });
+    // No answer at all (shouldn't happen): don't leave Download disabled with no reason given.
+    const pingTimer = setTimeout(() => helper === 'checking' && helperIs('missing'), 20000);
 
-    async function copyCommand() {
-      render();
-      if (!setup.hidden) {
-        cmd.focus();
-        cmd.select();
+    // ---- a part: clipscutter.com does the cutting. background.js opens its tab and hands the
+    // pick to cc-content.js there.
+    function openClipscutter() {
+      const tenth = (t) => Math.floor(t * 10) / 10; // never past the video's end
+      try {
+        chrome.runtime.sendMessage({ type: 'it-cc-open', id, start: tenth(start), end: tenth(end), kind: kind.value, height: Number(quality.value) });
+      } catch {
+        return toast('SaveKit was updated. Refresh the page.', true);
       }
-      await copy(cmd.value, 'Command copied. Paste it in PowerShell or Terminal.');
+      showStatus('Opened clipscutter.com in a new tab. SaveKit starts the clip there and downloads it when it is ready.');
     }
 
     go.addEventListener('click', () => {
-      if (helper === 'missing') return copyCommand();
-      if (running) return port?.postMessage({ cmd: 'cancel' });
-      if (!port) return toast('SaveKit was updated. Refresh the page.', true);
-      setRunning(true);
-      showStatus('Starting yt-dlp…', { percent: 0 });
-      port.postMessage({
-        cmd: 'download',
-        job: { id, start, end, duration, kind: kind.value, height: Number(quality.value), exact: exact.checked, title: videoTitle() },
-      });
+      if (running) return port?.postMessage({ cmd: 'cancel', id });
+      const p = plan();
+      if (p.via === 'clipscutter') return openClipscutter();
+      if (p.via !== 'helper') return;
+      // Whole video: it downloads in the background; the panel gets out of the way.
+      try {
+        chrome.runtime.sendMessage({
+          type: 'it-yt-download',
+          job: { id, start: 0, end: duration, duration, kind: kind.value, height: Number(quality.value), exact: false, title: videoTitle() },
+        });
+      } catch {
+        return toast('SaveKit was updated. Refresh the page.', true);
+      }
+      toast("Downloading in the background. The Download button and SaveKit's icon show how far it is.");
+      closePanel();
     });
     reveal.addEventListener('click', () => savedFile && port?.postMessage({ cmd: 'reveal', file: savedFile }));
-    copyBtn.addEventListener('click', copyCommand);
-    install.addEventListener('click', () => copy(INSTALL, 'Install command copied. Run it once in PowerShell.'));
-    cmd.addEventListener('focus', () => cmd.select());
 
-    // ---- placement: under the button (or above it when there's no room), scrolls with the page
+    // ---- placement: under the button (or above it when there's no room), scrolls with the page.
+    // Shorts: beside the button column, bottom-aligned with the button.
     function place() {
       const r = (anchor || player() || document.body).getBoundingClientRect();
       const w = root.offsetWidth;
       const h = root.offsetHeight;
+      if (anchor?.classList.contains(SHORTS_BTN)) {
+        // right of the buttons; else left of the Short; else over the Short, next to the buttons
+        const pr = player()?.getBoundingClientRect();
+        let left = r.right + 12;
+        if (left + w > innerWidth - 8) left = pr && pr.left - w - 12 >= 8 ? pr.left - w - 12 : Math.max(8, r.left - w - 12);
+        const top = Math.max(8, Math.min(r.bottom - h, innerHeight - h - 8));
+        root.style.top = `${top + scrollY}px`;
+        root.style.left = `${left + scrollX}px`;
+        return;
+      }
       let top = r.bottom + 8;
       if (top + h > innerHeight - 8 && r.top - h - 8 > 8) top = r.top - h - 8;
       const left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8));
@@ -499,6 +462,7 @@
 
     panel = {
       cleanup() {
+        clearTimeout(pingTimer);
         port?.disconnect(); // a running download keeps going in the helper
         previewStop?.();
         video.removeEventListener('timeupdate', onTime);
@@ -525,20 +489,80 @@
     return b;
   }
 
-  function inject() {
-    if (!onWatchPage()) {
-      closePanel();
-      return;
+  // Shorts: a round button with "Download" under it, in the column next to the Short
+  // (like / comments / save / share / remix), right after Share.
+  const SHORTS_BTN = 'sk-yt-sbtn';
+  function makeShortsButton() {
+    const b = el('button', SHORTS_BTN);
+    b.type = 'button';
+    b.title = 'SaveKit: download this Short';
+    const circle = el('span', 'sk-yt-sbtn-circle');
+    circle.append(downloadIcon(24, 2));
+    b.append(circle, el('span', 'sk-yt-sbtn-label', 'Download'));
+    b.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openPanel(b);
+    });
+    return b;
+  }
+
+  // The button for the video on screen (Shorts keep a few neighbouring Shorts in the page too).
+  function currentButton() {
+    if (!onShorts()) return document.querySelector(`.${BTN}`);
+    const off = (b) => {
+      const r = b.getBoundingClientRect();
+      return r.height ? Math.abs((r.top + r.bottom) / 2 - innerHeight / 2) : Infinity;
+    };
+    return [...document.querySelectorAll(`.${SHORTS_BTN}`)].sort((a, b) => off(a) - off(b))[0] || null;
+  }
+
+  // Background downloads this tab started: video id → percent. The button shows the current
+  // video's ("Download 45%", or "45%" under the round Shorts button).
+  const downloading = new Map();
+  function showOnButton() {
+    const p = downloading.get(videoId());
+    for (const label of document.querySelectorAll(`.${BTN} span, .${SHORTS_BTN} .sk-yt-sbtn-label`)) {
+      const short = label.classList.contains('sk-yt-sbtn-label');
+      const text = p == null ? 'Download' : short ? `${Math.floor(p)}%` : `Download ${Math.floor(p)}%`;
+      if (label.textContent !== text) label.textContent = text;
     }
+  }
+
+  function injectWatch() {
     const row =
       document.querySelector('ytd-watch-metadata #top-level-buttons-computed') ||
       document.querySelector('#actions #top-level-buttons-computed');
-    if (!row || row.querySelector(`.${BTN}`)) return;
-    const share = row.querySelector('button[aria-label="Share"], button[aria-label^="Share "]');
-    let slot = share;
-    while (slot && slot.parentElement !== row) slot = slot.parentElement;
-    if (slot) slot.after(makeButton());
-    else row.append(makeButton());
+    if (row && !row.querySelector(`.${BTN}`)) {
+      const share = row.querySelector('button[aria-label="Share"], button[aria-label^="Share "]');
+      let slot = share;
+      while (slot && slot.parentElement !== row) slot = slot.parentElement;
+      if (slot) slot.after(makeButton());
+      else row.append(makeButton());
+    }
+  }
+
+  function injectShorts() {
+    // Current layout: reel-action-bar-view-model; older one: #actions in ytd-reel-player-overlay-renderer.
+    const bars = document.querySelectorAll('ytd-shorts reel-action-bar-view-model, ytd-shorts ytd-reel-player-overlay-renderer #actions');
+    for (const bar of bars) {
+      if (bar.querySelector(`.${SHORTS_BTN}`)) continue;
+      const share = [...bar.querySelectorAll('button[aria-label]')].find((b) => /^share\b/i.test(b.getAttribute('aria-label')));
+      let slot = share;
+      while (slot && slot.parentElement !== bar) slot = slot.parentElement;
+      if (slot) slot.after(makeShortsButton());
+      else bar.append(makeShortsButton());
+    }
+  }
+
+  function inject() {
+    if (!onVideoPage()) {
+      closePanel();
+      return;
+    }
+    if (onShorts()) injectShorts();
+    else injectWatch();
+    showOnButton();
   }
 
   let queued = false;
@@ -555,11 +579,22 @@
   document.addEventListener('yt-navigate-finish', inject);
   inject();
 
-  // ---------------------------------------------------------------- toolbar-icon fallback
+  // ---------------------------------------------------------------- background downloads + toolbar icon
 
   chrome.runtime.onMessage.addListener((msg) => {
+    if (msg?.type === 'it-yt-job') {
+      if (msg.event === 'progress') downloading.set(msg.id, msg.percent || 0);
+      else {
+        downloading.delete(msg.id);
+        const cancelled = msg.message === 'Cancelled';
+        if (msg.event === 'done') toast(`Saved ✓ ${String(msg.file || '').split(/[\\/]/).pop()}`);
+        else toast(cancelled ? 'Download cancelled.' : `Download failed: ${msg.message}`, !cancelled);
+      }
+      return showOnButton();
+    }
+    // Toolbar icon: open the panel for this video.
     if (msg?.type !== 'it-download-current') return;
-    if (!onWatchPage()) return toast('Open a video first.', true);
-    openPanel(document.querySelector(`.${BTN}`));
+    if (!onVideoPage()) return toast('Open a video or a Short first.', true);
+    openPanel(currentButton());
   });
 })();

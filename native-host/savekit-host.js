@@ -155,6 +155,27 @@ function uniquePath(file) {
   }
 }
 
+// yt-dlp's in-between files for `name`: name.f299.mp4(.part), name.f140.m4a.ytdl,
+// name.temp.mp4, name.mp4.part-Frag3.part … Never a finished name.<ext>. (uniquePath() made sure
+// `name` is new, so these are this download's.)
+const PARTIAL = /\.(part|ytdl|temp)$|\.f\d+\.\w+$|\.temp\.\w+$/;
+async function removePartials(dir, name) {
+  // taskkill returns before yt-dlp's file handles are closed: retry for a moment.
+  for (let attempt = 0; attempt < 10; attempt++) {
+    let left = 0;
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.startsWith(`${name}.`) || !PARTIAL.test(f)) continue;
+      try {
+        fs.rmSync(path.join(dir, f), { force: true });
+      } catch {
+        left++;
+      }
+    }
+    if (!left) return;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+}
+
 function formatArgs(kind, height, forCut) {
   if (kind === 'video') return ['-S', `${height ? `res:${height},` : ''}vcodec:h264,acodec:aac`, '--merge-output-format', 'mp4'];
   if (kind === 'm4a' || forCut) return ['-f', 'ba[ext=m4a]/ba']; // mp3 parts: cut from the m4a, encode once
@@ -216,7 +237,12 @@ async function download(job) {
       if (j.exact) args.push('--force-keyframes-at-cuts');
     }
     args.push(url);
-    await run(CONFIG.ytdlp, args, ytdlpProgress(j.kind, whole ? 0 : length), env);
+    try {
+      await run(CONFIG.ytdlp, args, ytdlpProgress(j.kind, whole ? 0 : length), env);
+    } catch (err) {
+      await removePartials(path.dirname(target), name); // cancelled or failed: don't leave .part files in Downloads
+      throw err;
+    }
     return fs.existsSync(target) ? target : written(path.dirname(target), name) || target;
   }
 

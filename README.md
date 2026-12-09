@@ -1,6 +1,6 @@
 # SaveKit – Social Media Downloader
 
-Chrome extension that adds a **download button next to Share** on Instagram posts, reels, carousels and stories, and on Facebook posts, videos, reels and photos. On X (Twitter) it makes the Share menu's **Download video** work without Premium. On Reddit, video posts get a **Download** button next to Share that saves the video with its sound. On YouTube it adds a **Download** button with a **trimmer**: pick the whole video or any part and click Download. A small helper runs [yt-dlp](https://github.com/yt-dlp/yt-dlp) for you. No copy-pasting links or page source into a third-party site.
+Chrome extension that adds a **download button next to Share** on Instagram posts, reels, carousels and stories, and on Facebook posts, videos, reels and photos. On X (Twitter) it makes the Share menu's **Download video** work without Premium. On Reddit, video posts get a **Download** button next to Share that saves the video with its sound. On YouTube it adds a **Download** button with a **trimmer**: the whole video downloads directly (a small helper runs [yt-dlp](https://github.com/yt-dlp/yt-dlp) for you), and parts of up to 10 minutes are cut on [clipscutter.com](https://www.clipscutter.com), which SaveKit fills in and starts for you. No copy-pasting links or page source into a third-party site.
 
 For saving things for your own use. Respect the creators' rights and each site's terms.
 
@@ -14,7 +14,7 @@ SaveKit isn't on the Chrome Web Store. You install it from this page:
 4. Turn on **Developer mode** (top right)
 5. Click **Load unpacked** and select the extracted folder (the one with `manifest.json`)
 6. Refresh any open Instagram, Facebook, X, Reddit and YouTube tabs
-7. For YouTube downloads: the one-time helper setup under [YouTube](#youtube)
+7. For downloading whole YouTube videos: the one-time helper setup under [YouTube](#youtube). Parts of up to 10 minutes work without it
 
 **Updating:** download the new release and copy its files over the old folder (same place), then click **↻** on SaveKit in `chrome://extensions`. Keeping the same folder means the YouTube helper keeps working without running `install.bat` again.
 
@@ -66,9 +66,14 @@ Files go straight into Downloads as `<post title>.mp4` (the first 80 characters 
 
 ### YouTube
 
-YouTube blocks plain downloads of its streams, so the downloading is done by **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** on your computer. A small helper (`native-host/`) lets the Download button start it. Nothing plays and nothing is recorded. Speed is your connection's: a 147 s 1080p video downloaded in about 11 s in testing.
+YouTube blocks plain downloads of its streams, so SaveKit hands the work to tools that keep up with it:
 
-**One-time setup (Windows):**
+- **Whole video**: **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** on your computer, started by a small helper (`native-host/`). Nothing plays and nothing is recorded. Speed is your connection's: a 147 s 1080p video downloaded in about 11 s in testing.
+- **A part (up to 10 minutes)**: **[clipscutter.com](https://www.clipscutter.com)** cuts it on its server. SaveKit opens its page, fills in your times and format, starts the clip and downloads it when it's ready. This needs no setup. clipscutter's free plan allows parts of up to 10 minutes and a few clips a day, and qualities above 360p (marked 💎 there) are for its paid plan; SaveKit picks the best free one.
+
+Without the helper, a whole video of up to 10 minutes also goes through clipscutter.
+
+**One-time helper setup (Windows), for whole videos:**
 
 1. Install yt-dlp, ffmpeg and Node.js if you don't have them (PowerShell):
 
@@ -88,20 +93,15 @@ winget upgrade yt-dlp.yt-dlp
 
 **Use:**
 
-- A **Download** button sits next to Share under the video. It opens a trimmer:
+- A **Download** button sits next to Share under the video. On **Shorts** it's a round **Download** button right after Share in the column beside the Short; the panel opens next to it. Either one opens a trimmer:
   - drag the two handles on the timeline (the video jumps to that frame so you can see where you are), or type the times (`1:15`, `1:02:05.5`), or press **Now** to use the current playback time;
   - **Whole video** resets to the full length;
   - **Video (MP4)**, **Audio (M4A)** or **Audio (MP3)**;
   - quality: **Best**, or the highest resolution to allow (the list shows the resolutions this video has). H.264 + AAC is preferred so the MP4 plays everywhere;
-  - **Exact cut** re-encodes the part so it starts on the exact frame. It's slower, especially for long parts. Without it the part is copied as-is, which is fast but snaps to the keyframe before the start, so it can begin a few seconds early;
   - **Preview** plays the selected part once.
-- **Download** → progress bar (speed, time left) → **Saved ✓** → **Show in folder**. **Cancel** stops it. Closing the panel doesn't stop a download; reopen it to see the progress again.
-- Files go straight into Downloads as `<video title> [<start>-<end>].mp4` (no range in the name for a whole video).
-- How the helper downloads a part:
-  - **whole video**: downloaded at full speed;
-  - **short part (≤ 90 s) of a long video (> 10 min)**: yt-dlp fetches only that part;
-  - **anything else**, e.g. 1 hour out of 2: the whole video at full speed into a temp folder, then ffmpeg cuts the part out in seconds and deletes the temp file. yt-dlp's own part download runs at about 2x real time, which is too slow for long parts.
-- **Helper not installed?** The panel shows the setup steps and the same pick as a yt-dlp command to paste into PowerShell. **Copy command instead** does that anytime.
+  - A line under the options says what **Download** will do. A part longer than 10 minutes shows **Can't trim more than 10 minutes** in red and Download stays off until you make it shorter.
+- **Whole video** → **Download**: the panel closes and the video downloads in the background, so you can keep watching or browsing. The Download button next to Share shows how far it is (`Download 45%`), and so does a badge on SaveKit's toolbar icon (`2↓` when two are running). When it's done, a message says **Saved ✓ \<name\>** and the badge shows ✓. Open the panel again on that video to see the speed and time left, **Cancel** it, or (once it's done) **Show in folder**. Several videos can download at once. The file goes straight into Downloads as `<video title>.mp4`; a cancelled download leaves no partial files behind.
+- **A part** → **Download** opens clipscutter.com in a new tab. Leave it open: SaveKit chooses the format and quality, types the start and end, clicks **Create**, and clicks the clip's **Download** once it's cut. The file lands in Downloads with clipscutter's name. If a step can't be done (for example clipscutter changed its page), a message on that page says what's left to do by hand.
 
 ## How it works
 
@@ -159,18 +159,23 @@ Reddit plays its own videos (`v.redd.it`) as DASH: a manifest plus separate vide
 
 ### YouTube
 
-YouTube streams video and audio separately, through signed links that need proof-of-origin tokens. Asked from outside YouTube's own player, its servers hand out the first few MB of a stream and then answer 403. Getting past that means working around YouTube's anti-bot checks, so SaveKit leaves the downloading to yt-dlp, which keeps up with those changes. It does what clip-cutter sites do on their servers, but on your own computer.
+YouTube streams video and audio separately, through signed links that need proof-of-origin tokens. Asked from outside YouTube's own player, its servers hand out the first few MB of a stream and then answer 403. Getting past that means working around YouTube's anti-bot checks, so SaveKit doesn't download from YouTube itself: whole videos go to yt-dlp, which keeps up with those changes, and parts go to clipscutter.com, which cuts them on its server.
 
-1. **`src/yt-content.js`** adds the button and the trimmer. **Download** sends `{ video id, start, end, kind, max height, exact }` to the background worker.
-2. **`src/background.js`** opens a [native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) port to the helper `com.savekit.ytdlp` and passes the helper's progress back to the panel.
-3. **`native-host/savekit-host.js`** (Node) checks the job, runs yt-dlp and ffmpeg without a shell (plain argument lists, so a title or id can't inject commands), and sends back progress, the finished file's path, or the error. yt-dlp options:
-   - `-S "res:H,vcodec:h264,acodec:aac"` + `--merge-output-format mp4`: best stream up to height H, H.264/AAC first;
-   - `--download-sections`: for short parts of long videos; `--force-keyframes-at-cuts` for **Exact cut**;
-   - `-N 4`: parallel connections; `--js-runtimes node`: YouTube's JS challenge.
-
-   Long parts are cut with `ffmpeg -ss START -i full -t LENGTH -c copy` (or `libx264`/`aac` for an exact cut).
+1. **`src/yt-content.js`** adds the button and the trimmer, and decides what **Download** does:
+   - whole video and the helper answers → `{ video id, kind, max height }` to the background worker, and the panel closes (steps 2–4);
+   - a part of up to 10 minutes (or, without the helper, a whole video of up to 10 minutes) → `{ video id, start, end, kind, max height }` to the background worker, which opens `https://www.clipscutter.com/cutter/<video id>` in a new tab next to YouTube and keeps the pick for that tab (step 5);
+   - anything longer → the red note, nothing is sent.
+2. **`src/background.js`** opens a [native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) port to the helper `com.savekit.ytdlp` for each download (a separate helper process each, so several can run; an open native port also keeps the service worker alive). It sends the progress to the toolbar badge, to the tab that started the download (its button's percentage, the "Saved ✓" message) and to any panel opened on that video.
+3. **`native-host/savekit-host.js`** (Node) checks the job, runs yt-dlp without a shell (plain argument lists, so a title or id can't inject commands), and sends back progress, the finished file's path, or the error. yt-dlp options: `-S "res:H,vcodec:h264,acodec:aac"` + `--merge-output-format mp4` (best stream up to height H, H.264/AAC first), `-N 4` (parallel connections), `--js-runtimes node` (YouTube's JS challenge). The helper can also cut parts with ffmpeg; the panel doesn't use that any more.
 4. **`native-host/install.js`** writes `config.json` (paths of node / yt-dlp / ffmpeg), the launcher `savekit-host.bat` and the host manifest `com.savekit.ytdlp.json`. The host manifest's `allowed_origins` names only SaveKit's id. The registry entries are under `HKCU\Software\{Google\Chrome, Microsoft\Edge, BraveSoftware\Brave-Browser}\NativeMessagingHosts`.
-5. **`src/yt-hook.js`** runs in YouTube's page world and reads the player API (`getAvailableQualityData`, `getVideoData`). It's used for the quality list and the title.
+5. **`src/cc-content.js`** runs on clipscutter's cutter pages and asks the background worker for that tab's pick. Only a tab SaveKit opened has one, and it's handed out once, so a tab you open yourself, or a reload, is left alone. (The pick isn't put in the URL: a `#hash` there makes the page treat Trim Now as a hash change, and the video never loads.) It does on the page what you'd do by hand:
+   - opened by link, the cutter page doesn't load the video by itself, so it pastes the video's link into the page's box and presses **Trim Now**;
+   - picks the format (MP4 / M4A / MP3) in clipscutter's dropdown, then the highest quality up to your pick that isn't marked 💎;
+   - waits for the page's own default selection to settle, then types the times into its time boxes (hours, minutes, seconds, tenths) and checks they stuck;
+   - clicks **Create**, waits for the new clip in the list to finish, and clicks its **Download**.
+
+   It never calls clipscutter's API directly: the page makes its own requests, with its own captcha when clipscutter turns that on, as it would for you. (clipscutter's official developer API is paid per clip with a private key, which can't ship inside a public extension.) Tested live on 2026-12-01: an 8 s part and a 20 s part of a 10-minute video were cut and downloaded in about 20 s each. On the free plan the best quality was 360p.
+6. **`src/yt-hook.js`** runs in YouTube's page world and reads the player API (`getAvailableQualityData`, `getVideoData`). It's used for the quality list and the title.
 
 ## Files
 
@@ -186,8 +191,9 @@ YouTube streams video and audio separately, through signed links that need proof
 | `src/x-hook.js` | Runs in X's page world; read-only index of post media from X's GraphQL responses |
 | `src/reddit-content.js` | Reddit: Download button next to Share on video posts, fetches the video and audio tracks from v.redd.it |
 | `src/reddit-mux.js` | Reddit: joins v.redd.it's separate video and audio tracks into one MP4 (no re-encoding) |
-| `src/yt-content.js` | YouTube: Download button, trimmer panel, progress; the yt-dlp command when there's no helper |
-| `native-host/savekit-host.js` | The helper (Node): runs yt-dlp / ffmpeg for the YouTube trimmer |
+| `src/yt-content.js` | YouTube: Download button, trimmer panel, progress; sends whole videos to the helper and parts to clipscutter |
+| `src/cc-content.js` | clipscutter.com: fills in the part SaveKit sent (format, quality, times), clicks Create, then the clip's Download |
+| `native-host/savekit-host.js` | The helper (Node): runs yt-dlp for whole YouTube videos |
 | `native-host/install.bat` / `install.js` | Registers the helper for Chrome, Edge, Brave (writes `config.json`, `savekit-host.bat`, `com.savekit.ytdlp.json`, which are generated per computer) |
 | `native-host/uninstall.bat` | Removes the helper registration |
 | `src/yt-hook.js` | Runs in YouTube's page world; player quality list and title |
@@ -209,10 +215,11 @@ YouTube streams video and audio separately, through signed links that need proof
 - **X: the Premium popup still opens**: X changed how its menu reacts to clicks. The item is matched by its text (`Download video`, English UI); check `DOWNLOAD_ITEM` in `src/x-content.js`.
 - **X: "Couldn't find a video or photo in this post"**: refresh the tab (the hook only sees posts loaded after it started), then try again. Posts from private accounts can't use the embed-API fallback.
 - **YouTube: no Download button**: it's matched next to the Share button (English label `Share`). Otherwise it goes at the end of the button row. Refresh the page if it's missing.
-- **YouTube: the panel shows "One-time setup" although you ran install.bat**: SaveKit's id must be `phenacomlajbojngchoaieieefdjinpp` (see `chrome://extensions`). If it isn't, Remove SaveKit and Load unpacked again. If you moved the SaveKit folder, run `install.bat` again.
+- **YouTube: "SaveKit was updated. Refresh the page"**: the tab was open before SaveKit was (re)loaded. Refresh it.
+- **YouTube: a whole video says the helper "isn't set up on this computer" although you ran install.bat**: refresh the YouTube tab first. Then check SaveKit's id is `phenacomlajbojngchoaieieefdjinpp` (see `chrome://extensions`); if it isn't, Remove SaveKit and Load unpacked again. If you moved the SaveKit folder, or yt-dlp isn't installed, run `install.bat` again.
 - **YouTube: "The following content is not available on this app", `HTTP Error 403`, or "Sign in to confirm you're not a bot"**: yt-dlp is out of date. Run `winget upgrade yt-dlp.yt-dlp`.
-- **YouTube: "yt-dlp was not found" / "ffmpeg missing"**: install them (see YouTube above), then run `install.bat` again so the helper learns their paths.
-- **YouTube: the clip starts a few seconds early**: that's the keyframe snap of a fast cut. Tick **Exact cut**.
-- **YouTube: pasting the command by hand**: it needs Node on PATH for `--js-runtimes node`. If you have Deno instead, delete those two words.
+- **YouTube parts: clipscutter opened but nothing was filled in**: clipscutter may have changed its page; the message on that page says which step failed. Set the times there yourself and click **Create**.
+- **YouTube parts: "You have reached the free usage limit"** (on clipscutter): its free plan allows a few clips a day. Try again later.
+- **YouTube parts: the clip isn't in the quality you picked**: higher qualities are for clipscutter's paid plan (💎), so SaveKit took the best free one.
 - **Facebook: got two files, `_video` and `_audio`**: that video only exists as separate tracks (see *How it works*).
 - **Reddit: no Download button**: only posts with a Reddit-hosted video get one, and only on the current Reddit design (`www.reddit.com`, not `old.reddit.com`). The button goes right after Share, matched by its `shreddit-post-share-button` element or a button labelled `Share`. Refresh the tab if it's missing.

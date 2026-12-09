@@ -22,6 +22,35 @@
 .sk-yt-btn:focus-visible { outline: 2px solid var(--yt-spec-call-to-action, #3ea6ff); }
 .sk-yt-btn svg { flex: 0 0 auto; }
 
+/* Shorts: round button + label, like the like / comments / share column next to the Short.
+   That column doesn't get YouTube's theme variables, so the colours follow html[dark] instead. */
+.sk-yt-sbtn {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #0f0f0f;
+  padding-bottom: 12px; /* YouTube spaces these buttons 78px apart */
+  font: 400 12px/18px Roboto, Arial, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sk-yt-sbtn-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.05);
+}
+.sk-yt-sbtn:hover .sk-yt-sbtn-circle { background: rgba(0, 0, 0, 0.1); }
+html[dark] .sk-yt-sbtn { color: #f1f1f1; }
+html[dark] .sk-yt-sbtn-circle { background: rgba(255, 255, 255, 0.1); }
+html[dark] .sk-yt-sbtn:hover .sk-yt-sbtn-circle { background: rgba(255, 255, 255, 0.2); }
+.sk-yt-sbtn:focus-visible .sk-yt-sbtn-circle { outline: 2px solid #3ea6ff; }
+
 .sk-yt-panel {
   --sk-bg: var(--yt-spec-menu-background, #282828);
   --sk-fg: var(--yt-spec-text-primary, #f1f1f1);
@@ -178,28 +207,9 @@
 .sk-yt-panel select:disabled,
 .sk-yt-panel input:disabled { opacity: 0.45; cursor: default; }
 
-.sk-yt-check { display: inline-flex; align-items: center; gap: 5px; color: var(--sk-fg); cursor: pointer; white-space: nowrap; }
-.sk-yt-check input { margin: 0; accent-color: var(--sk-accent); cursor: pointer; }
-.sk-yt-check.sk-yt-off { opacity: 0.45; }
-
-/* the ready yt-dlp command */
-.sk-yt-cmd {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  margin: 0 0 12px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.35);
-  color: var(--sk-fg);
-  font: 12px/1.45 ui-monospace, Consolas, "Cascadia Mono", monospace;
-  resize: none;
-  word-break: break-all;
-  user-select: text;
-}
-html:not([dark]) .sk-yt-cmd { background: rgba(0, 0, 0, 0.06); }
-.sk-yt-cmd:focus { outline: 2px solid var(--sk-accent); }
+/* what Download will do with the pick, or (in red) why it can't */
+.sk-yt-note { margin: -4px 0 12px; color: var(--sk-muted); font-size: 12px; line-height: 1.5; }
+.sk-yt-note.sk-yt-error { color: #ff6b63; }
 
 /* progress / result of a download */
 .sk-yt-status { margin-top: 12px; }
@@ -209,22 +219,3 @@ html:not([dark]) .sk-yt-cmd { background: rgba(0, 0, 0, 0.06); }
 .sk-yt-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sk-yt-error { color: #ff6b63; white-space: normal; }
 .sk-yt-busy .sk-yt-primary { background: transparent; color: var(--sk-fg); box-shadow: inset 0 0 0 1px var(--sk-muted); }
-
-.sk-yt-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; color: var(--sk-muted); font-size: 12px; }
-.sk-yt-textbtn { all: unset; color: var(--sk-accent); cursor: pointer; font-size: 12px; }
-.sk-yt-textbtn:hover { text-decoration: underline; }
-.sk-yt-gap { margin: 8px 0 6px; }
-.sk-yt-note b { color: var(--sk-fg); font-weight: 500; }
-
-.sk-yt-note { margin-top: 10px; color: var(--sk-muted); font-size: 12px; line-height: 1.5; }
-.sk-yt-code {
-  all: unset;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--sk-chip);
-  color: var(--sk-fg);
-  font: 11.5px ui-monospace, Consolas, monospace;
-  cursor: copy;
-  user-select: text;
-}
-.sk-yt-code:hover { background: var(--yt-spec-button-chip-background-hover, rgba(255, 255, 255, 0.2)); }
